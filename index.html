@@ -61,7 +61,7 @@ simCTA.addEventListener('click',e=>{if(simCTA.getAttribute('aria-disabled')==='t
 function refreshRecap(){const b=document.getElementById('budget-info'),r=document.getElementById('project-recap');const budget=Number(budgetField.value);b.hidden=budgetField.disabled||!budget||budget<0;document.getElementById('selected-budget').textContent=b.hidden?'':formatEUR(budget)+' HT';r.hidden=info.hidden&&b.hidden;}
 budgetField.addEventListener('input',refreshRecap);updateIntent();
 // Native Brevo form transport, isolated to ASTÉA request list 11.
-// A successful submission is confirmed by Brevo on its response page.
+// Confirm only after the Brevo response has acknowledged storage.
 function prepareBrevoPayload(){
   const values={
     ASTEA_INTENTION:form.elements.intent.value,
@@ -74,19 +74,42 @@ function prepareBrevoPayload(){
   return values;
 }
 let sending=false;
-form.addEventListener('submit',e=>{
-  if(sending){e.preventDefault();return;}
-  if(!form.reportValidity()){e.preventDefault();return;}
+let sent=false;
+form.addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(sending||sent||!form.reportValidity())return;
   prepareBrevoPayload();
   sending=true;
   const button=form.querySelector('button[type="submit"]');
+  const status=document.getElementById('status');
   if(button)button.disabled=true;
-  document.getElementById('status').textContent='Envoi de votre demande à ASTÉA Conseil…';
+  status.textContent='Envoi de votre demande à ASTÉA Conseil…';
+  try{
+    const response=await fetch(form.action,{
+      method:'POST',
+      body:new URLSearchParams(new FormData(form)),
+      credentials:'omit'
+    });
+    const result=await response.json();
+    if(!response.ok||result.success!==true){
+      status.textContent='Votre demande n’a pas pu être enregistrée. Vérifiez vos informations ou contactez-nous directement.';
+      if(button)button.disabled=false;
+      return;
+    }
+    sent=true;
+    status.textContent='Votre demande a bien été enregistrée. L’équipe ASTÉA Conseil vous recontactera. Merci !';
+    if(button)button.textContent='Demande enregistrée';
+  }catch(error){
+    status.textContent='Nous ne pouvons pas confirmer l’enregistrement de votre demande. Contactez-nous par e-mail ou au 06 70 34 64 20 pour vérifier sa réception.';
+    if(button)button.disabled=false;
+  }finally{
+    sending=false;
+  }
 });
 window.addEventListener('pageshow',()=>{
   sending=false;
   const button=form.querySelector('button[type="submit"]');
-  if(button)button.disabled=false;
-  document.getElementById('status').textContent='';
+  if(button){button.disabled=sent;button.textContent=sent?'Demande enregistrée':'Envoyer ma demande';}
+  if(!sent)document.getElementById('status').textContent='';
 });
 </script></body></html>
